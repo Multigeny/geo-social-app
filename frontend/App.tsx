@@ -506,10 +506,7 @@ export default function App() {
 
   if (!authUser) {
     return (
-      <AuthScreen
-        apiUrl={apiUrl}
-        onAuthenticated={handleAuthenticated}
-      />
+      <AuthScreen apiUrl={apiUrl} onAuthenticated={handleAuthenticated} onChangeServer={() => setIsEditingServer(true)}/>
     );
   }
 

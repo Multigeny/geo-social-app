@@ -20,9 +20,10 @@ type AuthResponse = {
 type Props = {
   apiUrl: string;
   onAuthenticated: (result: AuthResponse) => Promise<void>;
+  onChangeServer: () => void;
 };
 
-export default function AuthScreen({ apiUrl, onAuthenticated }: Props) {
+export default function AuthScreen({ apiUrl, onAuthenticated, onChangeServer }: Props) {
   const [isRegister, setIsRegister] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -136,6 +137,9 @@ export default function AuthScreen({ apiUrl, onAuthenticated }: Props) {
             ? 'Уже есть аккаунт? Войти'
             : 'Нет аккаунта? Зарегистрироваться'}
         </Text>
+      </Pressable>
+      <Pressable style={styles.switchButton} onPress={onChangeServer} disabled={isLoading}>
+          <Text style={styles.switchText}>Изменить сервер</Text>
       </Pressable>
     </View>
   );
