@@ -1,4 +1,3 @@
-
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -147,9 +146,9 @@ export default function AuthScreen({ apiUrl, onAuthenticated, onChangeServer }: 
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
     justifyContent: 'center',
-    padding: 24,
+    paddingHorizontal: 24,
+    paddingBottom: 20,
     backgroundColor: '#FFFFFF',
   },
   title: {

@@ -52,6 +52,7 @@ export default function App() {
   const [apiUrl, setApiUrl] = useState('');
   const [configLoaded, setConfigLoaded] = useState(false);
   const [isEditingServer, setIsEditingServer] = useState(false);
+  const [isAuthScreenOpen, setIsAuthScreenOpen] = useState(false);
 
   const [authChecked, setAuthChecked] = useState(false);
   const [authUser, setAuthUser] = useState<AuthResponse | null>(null);
@@ -92,12 +93,17 @@ export default function App() {
   const handleServerConnected = async (url: string) => {
     await AsyncStorage.setItem('API_URL', url);
 
+    await Keychain.resetGenericPassword({
+    service: KEYCHAIN_SERVICE,
+  });
+
     setApiUrl(url);
     setAuthUser(null);
     setAuthChecked(false);
     setIsFollowing(false);
     setMyLocation(null);
     setOtherUsers([]);
+    setIsAuthScreenOpen(false);
     setIsEditingServer(false);
   };
 
@@ -140,15 +146,25 @@ export default function App() {
           return;
         }
 
-        const response = await fetch(
-          `${apiUrl}/api/users/${userId}`,
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+        let response: Response;
+
+        try {
+          response = await fetch(
+        `${apiUrl}/api/users/${userId}`,
           {
             method: 'GET',
             headers: {
               Authorization: `Bearer ${token}`,
             },
+          signal: controller.signal,
           },
         );
+        } finally {
+          clearTimeout(timeoutId);
+        }
 
         if (!response.ok) {
           await Keychain.resetGenericPassword({
@@ -203,6 +219,7 @@ export default function App() {
 
     setAuthUser(result);
     setAuthChecked(true);
+    setIsAuthScreenOpen(false);
   };
 
   // Выход из аккаунта.
@@ -231,6 +248,7 @@ export default function App() {
             setAuthUser(null);
             setMyLocation(null);
             setOtherUsers([]);
+            setIsAuthScreenOpen(false);
           },
         },
       ],
@@ -479,39 +497,9 @@ export default function App() {
     setIsFollowing(previous => !previous);
   };
 
-  if (!configLoaded) {
     return (
-      <View style={styles.loadingContainer}>
-        <Text>Загрузка настроек...</Text>
-      </View>
-    );
-  }
-
-  if (!apiUrl || isEditingServer) {
-    return (
-      <ServerSetup
-        initialUrl={apiUrl || 'http://192.168.1.119:8080'}
-        onConnected={handleServerConnected}
-      />
-    );
-  }
-
-  if (!authChecked) {
-    return (
-      <View style={styles.loadingContainer}>
-        <Text>Проверка авторизации...</Text>
-      </View>
-    );
-  }
-
-  if (!authUser) {
-    return (
-      <AuthScreen apiUrl={apiUrl} onAuthenticated={handleAuthenticated} onChangeServer={() => setIsEditingServer(true)}/>
-    );
-  }
-
-  return (
     <View style={styles.container}>
+      {/* Карта всегда занимает весь экран */}
       <Map
         style={styles.map}
         mapStyle="https://tiles.openfreemap.org/styles/liberty"
@@ -521,10 +509,13 @@ export default function App() {
             center: [65.5343, 57.1530],
             zoom: 11,
           }}
-          trackUserLocation={isFollowing ? 'default' : undefined}
+          trackUserLocation={
+            authUser && isFollowing ? 'default' : undefined
+          }
         />
 
-        {myLocation && (
+        {/* Собственная позиция */}
+        {authUser && myLocation && (
           <Marker
             id="my-location"
             lngLat={[
@@ -539,54 +530,127 @@ export default function App() {
           </Marker>
         )}
 
-        {otherUsers
-          .filter(user => user.userId !== authUser.userId)
-          .map(user => (
-            <Marker
-              key={user.userId}
-              id={`user-${user.userId}`}
-              lngLat={[user.longitude, user.latitude]}
-              anchor="center"
-            >
-              <View style={styles.otherMarker}>
-                <Text style={styles.markerText}>
-                  {user.userId}
-                </Text>
-              </View>
-            </Marker>
-          ))}
+        {/* Остальные пользователи */}
+        {authUser &&
+          otherUsers
+            .filter(user => user.userId !== authUser.userId)
+            .map(user => (
+              <Marker
+                key={user.userId}
+                id={`user-${user.userId}`}
+                lngLat={[user.longitude, user.latitude]}
+                anchor="center"
+              >
+                <View style={styles.otherMarker}>
+                  <Text style={styles.markerText}>
+                    {user.userId}
+                  </Text>
+                </View>
+              </Marker>
+            ))}
       </Map>
 
-      <View style={styles.topBar}>
-        <Text style={styles.userName}>
-          {authUser.name}
-        </Text>
+      {/* Пока загружаются настройки */}
+      {!configLoaded && (
+        <View style={styles.statusOverlay}>
+          <Text>Загрузка настроек...</Text>
+        </View>
+      )}
 
-        <Pressable
-          style={styles.smallButton}
-          onPress={() => setIsEditingServer(true)}
-        >
-          <Text style={styles.buttonText}>Сервер</Text>
-        </Pressable>
+      {/* Настройка сервера нужна только при первом запуске
+          или когда пользователь выбрал смену сервера */}
+      {configLoaded && (!apiUrl || isEditingServer) && (
+        <View style={styles.serverOverlay}>
+          <ServerSetup
+            initialUrl={apiUrl || 'http://192.168.1.119:8080'}
+            onConnected={handleServerConnected}
+          />
+        </View>
+      )}
 
-        <Pressable
-          style={styles.smallButton}
-          onPress={handleLogout}
-        >
-          <Text style={styles.buttonText}>Выйти</Text>
-        </Pressable>
-      </View>
+      {/* Проверка сессии */}
+      {configLoaded &&
+        apiUrl &&
+        !isEditingServer &&
+        !authChecked && (
+          <View style={styles.statusOverlay}>
+            <Text>Проверка авторизации...</Text>
+          </View>
+        )}
 
-      <Pressable
-        style={styles.locationButton}
-        onPress={handleLocationPress}
-      >
-        <Text style={styles.buttonText}>
-          {isFollowing
-            ? 'Отключить слежение'
-            : 'Моё местоположение'}
-        </Text>
-      </Pressable>
+      {/* Интерфейс авторизованного пользователя */}
+      {authUser && (
+        <>
+          <View style={styles.topBar}>
+            <Text style={styles.userName}>
+              {authUser.name}
+            </Text>
+
+            <Pressable
+              style={styles.smallButton}
+              onPress={() => setIsEditingServer(true)}
+            >
+              <Text style={styles.buttonText}>Сервер</Text>
+            </Pressable>
+
+            <Pressable
+              style={styles.smallButton}
+              onPress={handleLogout}
+            >
+              <Text style={styles.buttonText}>Выйти</Text>
+            </Pressable>
+          </View>
+
+          <Pressable
+            style={styles.locationButton}
+            onPress={handleLocationPress}
+          >
+            <Text style={styles.buttonText}>
+              {isFollowing
+                ? 'Отключить слежение'
+                : 'Моё местоположение'}
+            </Text>
+          </Pressable>
+        </>
+      )}
+
+      {/* Кнопка входа для неавторизованного пользователя */}
+      {configLoaded &&
+        apiUrl &&
+        authChecked &&
+        !authUser &&
+        !isEditingServer &&
+        !isAuthScreenOpen && (
+          <Pressable
+            style={styles.loginButton}
+            onPress={() => setIsAuthScreenOpen(true)}
+          >
+            <Text style={styles.buttonText}>Войти</Text>
+          </Pressable>
+        )}
+
+      {/* Форма авторизации открывается только по нажатию */}
+      {isAuthScreenOpen && !authUser && (
+        <View style={styles.authOverlay}>
+          <View style={styles.authCard}>
+            <Pressable
+              style={styles.closeButton}
+              onPress={() => setIsAuthScreenOpen(false)}
+            >
+              <Text style={styles.closeButtonText}>Закрыть ✕</Text>
+            </Pressable>
+
+            <AuthScreen
+              apiUrl={apiUrl}
+              onAuthenticated={handleAuthenticated}
+              onChangeServer={() => {
+                setIsAuthScreenOpen(false);
+                setIsEditingServer(true);
+              }}
+            />
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -683,5 +747,66 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700',
+  },
+    statusOverlay: {
+    position: 'absolute',
+    top: 50,
+    alignSelf: 'center',
+    backgroundColor: '#FFFFFF',
+    padding: 12,
+    borderRadius: 10,
+    elevation: 5,
+  },
+
+  serverOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+
+  loginButton: {
+    position: 'absolute',
+    top: 50,
+    right: 16,
+    backgroundColor: '#2563EB',
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderRadius: 10,
+    elevation: 5,
+  },
+
+  authOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+
+  authCard: {
+    width: '100%',
+    maxWidth: 450,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingTop: 12,
+    overflow: 'hidden',
+    elevation: 10,
+  },
+
+  closeButton: {
+    alignSelf: 'flex-end',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+
+  closeButtonText: {
+    color: '#475569',
+    fontSize: 14,
   },
 });
