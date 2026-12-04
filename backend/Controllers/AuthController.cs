@@ -1,4 +1,3 @@
-
 using backend.Data;
 using backend.models;
 using Microsoft.AspNetCore.Mvc;
@@ -122,14 +121,11 @@ namespace backend.Controllers
 
         private string GenerateJwtToken(User user)
         {
-            var key = _configuration["Jwt:Key"]
-                ?? throw new InvalidOperationException("JWT key is missing.");
+            var key = Environment.GetEnvironmentVariable("JWT_KEY") ?? throw new InvalidOperationException("JWT key is missing.");
 
-            var issuer = _configuration["Jwt:Issuer"]
-                ?? throw new InvalidOperationException("JWT issuer is missing.");
+            var issuer = Environment.GetEnvironmentVariable("JWT_ISSUER") ?? throw new InvalidOperationException("JWT issuer is missing.");
 
-            var audience = _configuration["Jwt:Audience"]
-                ?? throw new InvalidOperationException("JWT audience is missing.");
+            var audience = Environment.GetEnvironmentVariable("JWT_AUDIENCE")?? throw new InvalidOperationException("JWT audience is missing.");
 
             var claims = new[]
             {
@@ -138,22 +134,19 @@ namespace backend.Controllers
                 new Claim(ClaimTypes.Email, user.Email)
             };
 
-            var signingKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(key));
+            var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key));
 
-            var credentials = new SigningCredentials(
-                signingKey,
-                SecurityAlgorithms.HmacSha256);
+            var credentials = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256);
 
-            var token = new JwtSecurityToken(
-                issuer: issuer,
-                audience: audience,
-                claims: claims,
-                expires: DateTime.UtcNow.AddHours(1),
-                signingCredentials: credentials);
+    var token = new JwtSecurityToken(
+        issuer: issuer,
+        audience: audience,
+        claims: claims,
+        expires: DateTime.UtcNow.AddHours(1),
+        signingCredentials: credentials);
 
-            return new JwtSecurityTokenHandler().WriteToken(token);
-        }
+    return new JwtSecurityTokenHandler().WriteToken(token);
+}
     }
 
     public class RegisterRequest
