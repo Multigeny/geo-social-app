@@ -12,9 +12,9 @@ using backend.models;
 var builder = WebApplication.CreateBuilder(args);
 
 // Настройки JWT.
-var jwtKey = builder.Configuration["Jwt:Key"];
-var jwtIssuer = builder.Configuration["Jwt:Issuer"];
-var jwtAudience = builder.Configuration["Jwt:Audience"];
+var jwtKey = builder.Configuration["JWT_KEY"];
+var jwtIssuer = builder.Configuration["JWT_ISSUER"];
+var jwtAudience = builder.Configuration["JWT_AUDIENCE"];
 
 if (string.IsNullOrWhiteSpace(jwtKey) ||
     string.IsNullOrWhiteSpace(jwtIssuer) ||
@@ -50,7 +50,7 @@ builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 // Подключение к PostgreSQL.
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(
-        builder.Configuration.GetConnectionString("DefaultConnection")));
+        Environment.GetEnvironmentVariable("CONNECTIONSTRINGS__DEFAULTCONNECTION")));
 
 builder.Services.AddHostedService<LocationHistoryCleanupService>();
 
