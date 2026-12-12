@@ -20,6 +20,7 @@ import * as Keychain from 'react-native-keychain';
 
 import ServerSetup from './ServerSetup';
 import AuthScreen from './AuthScreen';
+import ChatsScreen from './ChatsScreen';
 
 const KEYCHAIN_SERVICE = 'geosocial.auth';
 
@@ -62,11 +63,11 @@ export default function App() {
 
   const [isFollowing, setIsFollowing] = useState(false);
 
-  const [otherUsers, setOtherUsers] =
-    useState<CurrentLocation[]>([]);
+  const [otherUsers, setOtherUsers] = useState<CurrentLocation[]>([]);
 
-  const [myLocation, setMyLocation] =
-    useState<CurrentLocation | null>(null);
+  const [myLocation, setMyLocation] = useState<CurrentLocation | null>(null);
+
+  const [isChatsOpen, setIsChatsOpen] = useState(false);
 
   const latestPosition = useRef<LocationPosition | null>(null);
 
@@ -579,7 +580,7 @@ export default function App() {
         )}
 
       {/* Интерфейс авторизованного пользователя */}
-      {authUser && (
+      {authUser && !isChatsOpen && (
         <>
           <View style={styles.topBar}>
             <Text style={styles.userName}>
@@ -591,6 +592,10 @@ export default function App() {
               onPress={() => setIsEditingServer(true)}
             >
               <Text style={styles.buttonText}>Сервер</Text>
+            </Pressable>
+
+            <Pressable style={styles.smallButton} onPress={() => setIsChatsOpen(true)}>
+              <Text style={styles.buttonText}>Сообщения</Text>
             </Pressable>
 
             <Pressable
@@ -649,6 +654,17 @@ export default function App() {
               }}
             />
           </View>
+        </View>
+      )}
+
+      {isChatsOpen && authUser && (
+        <View style={styles.chatsOverlay}>
+          <ChatsScreen
+            apiUrl={apiUrl}
+            token={authUser.token}
+            userId={authUser.userId}
+            onClose={() => setIsChatsOpen(false)}
+          />
         </View>
       )}
     </View>
@@ -808,5 +824,15 @@ const styles = StyleSheet.create({
   closeButtonText: {
     color: '#475569',
     fontSize: 14,
+  },
+
+  chatsOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: '#FFFFFF',
+    zIndex: 20,
   },
 });
