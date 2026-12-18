@@ -154,8 +154,14 @@ export default function ChatsScreen({
 
     const initialize = async () => {
       try {
-        await startChatConnection(connection);
-
+        try {
+          await startChatConnection(connection);
+          console.log('SignalR connected:', connection.state);
+        } catch (error) {
+          console.error('SignalR connection failed:', error);
+          throw error;
+        }
+        
         if (active) {
           await loadConversations();
         }
